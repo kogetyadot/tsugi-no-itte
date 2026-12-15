@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>つぎの一手</title>
+
+  <!-- iPhone Safari「ホーム画面に追加」用のPWA設定 -->
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="つぎの一手" />
+  <meta name="theme-color" content="#F7F5F0" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#161514" media="(prefers-color-scheme: dark)" />
+
+  <!-- ホーム画面アイコン(PNG)とWeb App Manifestを単一ファイル内で生成 -->
+  <script>
+    (function setupAppIconAndManifest() {
+      try {
+        var size = 180;
+        var canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        // 背景（iOSが自動で角丸にするため全面塗りつぶし）
+        ctx.fillStyle = '#F7F5F0';
+        ctx.fillRect(0, 0, size, size);
+
+        // 中央に控えめな温かみのある円形ベース
+        ctx.fillStyle = '#F8EAE4';
+        ctx.beginPath();
+        ctx.arc(90, 90, 68, 0, Math.PI * 2);
+        ctx.fill();
+
+        // しおりマーク本体
+        var x = 60, y = 46, w = 60, h = 88, r = 10, notch = 20;
+        ctx.fillStyle = '#C85A32';
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h);
+        ctx.lineTo(x + w / 2, y + h - notch);
+        ctx.lineTo(x, y + h);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        ctx.fill();
+
+        var pngUrl = canvas.toDataURL('image/png');
+
+        // iPhone ホーム画面アイコン
+        var appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.sizes = '180x180';
+        appleIcon.href = pngUrl;
+        document.head.appendChild(appleIcon);
+
+        // ブラウザタブ用アイコン
+        var favicon = document.createElement('link');
+        favicon.rel = 'icon';
+        favicon.type = 'image/png';
+        favicon.href = pngUrl;
+        document.head.appendChild(favicon);
+
+        // スタンドアロン表示用のManifest
+        var manifest = {
+          name: 'つぎの一手',
+          short_name: 'つぎの一手',
+          display: 'standalone',
+          background_color: '#F7F5F0',
+          theme_color: '#F7F5F0',
+          icons: [
+            { src: pngUrl, sizes: '180x180', type: 'image/png' }
+          ]
+        };
+        var manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+        document.head.appendChild(manifestLink);
+      } catch (e) {
+        // アイコン生成に失敗してもアプリ本体の動作には影響させない
+      }
+    })();
+  </script>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'media',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: [
+              'Inter',
+              '-apple-system',
+              'BlinkMacSystemFont',
+              '"Hiragino Sans"',
+              '"Hiragino Kaku Gothic ProN"',
+              '"Noto Sans JP"',
+              'sans-serif'
+            ]
+          },
+          colors: {
+            paper: {
+              light: '#F7F5F0',
+              card: '#FFFFFF',
+              dark: '#161514',
+              darkCard: '#211F1D'
+            },
+            bookmark: {
+              DEFAULT: '#C85A32',
+              soft: '#F8EAE4',
+              darkSoft: '#35221B'
+            },
+            ink: {
+              primary: '#1E1D1B',
+              secondary: '#6B665F',
+              darkPrimary: '#F3F0EA',
+              darkSecondary: '#A8A29A'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Inter フォント読み込み -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* iOS Safariのセーフエリアとバウンススクロール抑制 */
+    :root {
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      height: 100%;
+      overscroll-behavior-y: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      padding-top: var(--safe-top);
+      padding-bottom: var(--safe-bottom);
+    }
+
+    /* iOS Safariでフォーカス時の意図しない自動ズームを防ぐため最低16pxを保証 */
+    input, textarea {
+      font-size: 16px;
+    }
+
+    /* 静かで手触りの良いフェード・スライドアニメーション */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-soft-in {
+      animation: fadeIn 0.22s ease-out forwards;
+    }
+
+    /* テキストエリアの自然なスクロール */
+    textarea {
+      -webkit-overflow-scrolling: touch;
+    }
+  </style>
+</head>
+<body class="bg-paper-light dark:bg-paper-dark text-ink-primary dark:text-ink-darkPrimary font-sans antialiased selection:bg-bookmark/20">
+
+  <!-- アプリ全体のコンテナ（スマホ全画面・PCでは中央のモバイル幅で快適に閲覧） -->
+  <div id="app" class="min-h-[100dvh] w-full max-w-md mx-auto flex flex-col relative">
+
+    <!-- 保存・読み込みエラーバナー（失敗を絶対に隠さない） -->
+    <div id="global-error-banner" class="hidden mx-4 mt-3 p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800/70 text-red-900 dark:text-red-100 text-sm shadow-sm animate-soft-in" role="alert">
+      <div class="flex items-start gap-2.5">
+        <svg class="w-5 h-5 shrink-0 text-red-600 dark:text-red-400 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86l-7.1 12.27A2 2 0 004.93 19h14.14a2 2 0 001.74-2.87l-7.1-12.27a2 2 0 00-3.42 0z" />
+        </svg>
+        <div class="flex-1 min-w-0">
+          <p id="global-error-title" class="font-semibold">保存の確認ができませんでした</p>
+          <p id="global-error-detail" class="mt-0.5 text-xs text-red-800/90 dark:text-red-200/90 leading-relaxed"></p>
+          <div class="mt-2.5 flex flex-wrap gap-2">
+            <button type="button" id="btn-error-dismiss" class="px-3 py-1.5 rounded-xl bg-red-100 dark:bg-red-900/60 text-xs font-medium hover:opacity-90 active:scale-95 transition">
+              閉じる
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         画面1: 初回・新しく始める画面（しおりが0件のとき）
+         ========================================================= -->
+    <main id="view-empty" class="hidden flex-1 flex flex-col justify-between px-6 pt-12 pb-8 animate-soft-in">
+      <div>
+        <!-- しおりアイコン -->
+        <div class="w-11 h-11 rounded-2xl bg-bookmark-soft dark:bg-bookmark-darkSoft flex items-center justify-center mb-7">
+          <svg class="w-6 h-6 text-bookmark" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 3a2 2 0 00-2 2v16l8-4 8 4V5a2 2 0 00-2-2H6z" />
+          </svg>
+        </div>
+
+        <h1 class="text-2xl font-bold tracking-tight leading-snug">
+          いま、何に取りかかりますか？
+        </h1>
+        <p class="mt-2.5 text-sm text-ink-secondary dark:text-ink-darkSecondary leading-relaxed">
+          締切や計画はいりません。作業の名前だけ入れると、最初の一歩をひとつだけ出します。
+        </p>
+
+        <!-- 入力フォーム -->
+        <form id="form-start-first" class="mt-8 space-y-4" novalidate>
+          <div>
+            <label for="input-first-title" class="sr-only">作業名</label>
+            <input
+              id="input-first-title"
+              type="text"
+              autocomplete="off"
+              enterkeyhint="done"
+              placeholder="例：論理学の勉強"
+              class="w-full px-4 py-4 rounded-2xl bg-paper-card dark:bg-paper-darkCard border border-stone-200/90 dark:border-stone-700/80 text-base text-ink-primary dark:text-ink-darkPrimary placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-bookmark/40 focus:border-bookmark transition shadow-sm"
+            />
+            <p id="first-title-error" class="hidden mt-2 text-xs text-red-600 dark:text-red-400 px-1">
+              作業の名前をひとこと入れてください
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            class="w-full py-4 px-5 rounded-2xl bg-ink-primary dark:bg-ink-darkPrimary text-paper-light dark:text-paper-dark font-semibold text-base shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-2"
+          >
+            <span>最初の一手を見る</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </form>
+      </div>
+
+      <!-- 静かなヒント -->
+      <p class="mt-10 text-xs text-ink-secondary/80 dark:text-ink-darkSecondary/75 leading-relaxed text-center">
+        途中で離れるときに一言だけ残しておくと、次に開いた瞬間そのまま続きに入れます。
+      </p>
+    </main>
+
+    <!-- =========================================================
+         画面2: メイン画面（開いた瞬間に「つぎの一手」が見える画面）
+         開始も再開も、常にこの1画面に集約する
+         ========================================================= -->
+    <main id="view-bookmark" class="hidden flex-1 flex flex-col justify-between px-5 pt-4 pb-6 animate-soft-in">
+      <!-- 上部ヘッダー：作業名と控えめな切替ボタン -->
+      <header class="flex items-center justify-between gap-3 pt-1 pb-3">
+        <button
+          type="button"
+          id="btn-edit-title-trigger"
+          class="min-w-0 flex-1 text-left group py-1.5 px-2 -ml-2 rounded-xl active:bg-stone-200/60 dark:active:bg-stone-800/60 transition"
+          aria-label="作業名を編集"
+        >
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-bookmark shrink-0"></span>
+            <h1 id="display-title" class="text-base font-semibold truncate text-ink-primary dark:text-ink-darkPrimary"></h1>
+          </div>
+        </button>
+
+        <!-- 複数作業や新規追加は一覧を主画面にせず、静かなメニューに逃がす -->
+        <button
+          type="button"
+          id="btn-open-switcher"
+          class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary bg-stone-200/60 dark:bg-stone-800/80 active:scale-95 transition"
+          aria-label="別のしおりに切り替え・新しく始める"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h10" />
+          </svg>
+          <span id="switcher-label">しおり</span>
+        </button>
+      </header>
+
+      <!-- 中央主役：しおりカード（いまやる一手＋資料リンク） -->
+      <section class="flex-1 flex flex-col justify-center py-2">
+        <div class="relative rounded-3xl bg-paper-card dark:bg-paper-darkCard border border-stone-200/80 dark:border-stone-800 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-none overflow-hidden">
+          <!-- しおりのリボンを思わせる上部の控えめなライン -->
+          <div class="h-1.5 w-full bg-bookmark/90"></div>
+
+          <div class="p-6 sm:p-7">
+            <!-- 出典ラベル（自分のメモか、アプリの初期提案かを静かに区別） -->
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <span id="badge-step-source" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium">
+                <!-- JSで動的に設定 -->
+              </span>
+              <span id="display-updated-at" class="text-xs text-ink-secondary/80 dark:text-ink-darkSecondary/70"></span>
+            </div>
+
+            <!-- 「つぎの一手」本文：タップで直接書き換え可能 -->
+            <button
+              type="button"
+              id="btn-step-card-edit"
+              class="w-full text-left rounded-2xl -mx-2 px-2 py-2 hover:bg-stone-100/70 dark:hover:bg-stone-800/50 active:bg-stone-200/70 dark:active:bg-stone-800 transition focus:outline-none focus:ring-2 focus:ring-bookmark/30"
+              aria-label="つぎの一手を書き換える"
+            >
+              <p id="display-next-step" class="text-[22px] sm:text-2xl font-bold leading-relaxed tracking-tight text-ink-primary dark:text-ink-darkPrimary whitespace-pre-wrap break-words"></p>
+            </button>
+
+            <!-- アプリの初期提案のときだけ見せる「別の案を見る」「自分の言葉にする」の軽い導線 -->
+            <div id="suggestion-controls" class="hidden mt-5 pt-4 border-t border-stone-100 dark:border-stone-800/80 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="btn-cycle-suggestion"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary bg-stone-100 dark:bg-stone-800/90 active:scale-95 transition"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>別の案にする</span>
+              </button>
+              <button
+                type="button"
+                id="btn-customize-suggestion"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-bookmark bg-bookmark-soft dark:bg-bookmark-darkSoft active:scale-95 transition"
+              >
+                <span>自分の言葉に変える</span>
+              </button>
+            </div>
+
+            <!-- 資料リンク（登録されているときだけ大きく押しやすく表示） -->
+            <div id="link-section" class="hidden mt-5 pt-4 border-t border-stone-100 dark:border-stone-800/80">
+              <a
+                id="anchor-resource-link"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-stone-100/90 dark:bg-stone-800/90 hover:bg-stone-200/70 dark:hover:bg-stone-700/80 active:scale-[0.99] transition group"
+              >
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-paper-card dark:bg-paper-darkCard flex items-center justify-center shrink-0 shadow-xs">
+                    <svg class="w-4 h-4 text-bookmark" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                    </svg>
+                  </div>
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-ink-primary dark:text-ink-darkPrimary">資料を開く</p>
+                    <p id="display-link-domain" class="text-xs text-ink-secondary dark:text-ink-darkSecondary truncate"></p>
+                  </div>
+                </div>
+                <svg class="w-4 h-4 text-ink-secondary dark:text-ink-darkSecondary shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 下部アクション：親指で迷わず押せる2つの選択肢 -->
+      <footer class="pt-4 space-y-3">
+        <!-- 主ボタン：途中で離れる / 次の自分に一言残す -->
+        <button
+          type="button"
+          id="btn-leave-note"
+          class="w-full py-4 px-5 rounded-2xl bg-ink-primary dark:bg-ink-darkPrimary text-paper-light dark:text-paper-dark font-semibold text-base shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-2.5"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+          </svg>
+          <span>つぎの一手を残して離れる</span>
+        </button>
+
+        <!-- 副ボタン：完了・片付け -->
+        <div class="flex items-center justify-center">
+          <button
+            type="button"
+            id="btn-finish-task"
+            class="px-4 py-2.5 rounded-xl text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary hover:text-ink-primary dark:hover:text-ink-darkPrimary active:bg-stone-200/60 dark:active:bg-stone-800/60 transition"
+          >
+            この作業はおわった（しおりを片付ける）
+          </button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- =========================================================
+         オーバーレイ1: 中断メモ・しおり編集シート
+         【iPhoneキーボード対策】
+         ・保存ボタンをシート最上部に固定配置し、キーボードに絶対隠れない構造
+         ・visualViewport APIでキーボード表示時の可視領域高さにリアルタイム追従
+         ========================================================= -->
+    <div id="sheet-editor" class="hidden fixed inset-0 z-40 flex flex-col justify-end bg-black/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="editor-sheet-title">
+      <div id="sheet-editor-panel" class="w-full max-w-md mx-auto bg-paper-card dark:bg-paper-darkCard rounded-t-3xl shadow-2xl flex flex-col overflow-hidden transition-[max-height] duration-150" style="max-height: 92dvh;">
+        <!-- 上部固定アクションバー（キーボードが出ていても常にタップ可能） -->
+        <div class="shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-stone-200/80 dark:border-stone-800 bg-paper-card dark:bg-paper-darkCard">
+          <button
+            type="button"
+            id="btn-editor-cancel"
+            class="px-3 py-2 -ml-1 rounded-xl text-sm font-medium text-ink-secondary dark:text-ink-darkSecondary active:bg-stone-100 dark:active:bg-stone-800 transition"
+          >
+            キャンセル
+          </button>
+          <h2 id="editor-sheet-title" class="text-sm font-semibold text-ink-primary dark:text-ink-darkPrimary">
+            つぎの一手を残す
+          </h2>
+          <button
+            type="button"
+            id="btn-editor-save"
+            class="px-4 py-2 rounded-xl text-sm font-semibold bg-bookmark text-white active:scale-95 transition shadow-xs"
+          >
+            残す
+          </button>
+        </div>
+
+        <!-- スクロール可能な入力エリア -->
+        <div class="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          <!-- 保存エラー時のインライン退避エリア（入力内容を消さずにコピーできる） -->
+          <div id="editor-save-error" class="hidden p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-900 dark:text-red-100 text-xs space-y-2" role="alert">
+            <p class="font-semibold">端末への保存に失敗しました</p>
+            <p id="editor-save-error-msg" class="leading-relaxed opacity-90"></p>
+            <button
+              type="button"
+              id="btn-copy-unsaved"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-100 dark:bg-red-900/70 font-medium active:scale-95 transition"
+            >
+              <span>書いたメモをコピーして退避</span>
+            </button>
+          </div>
+
+          <!-- 作業名（通常は控えめに折りたたみ/1行編集可能） -->
+          <div id="editor-title-wrapper">
+            <label for="input-editor-title" class="block text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary mb-1.5">
+              作業名
+            </label>
+            <input
+              id="input-editor-title"
+              type="text"
+              autocomplete="off"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-100/80 dark:bg-stone-800/80 border border-transparent focus:border-bookmark/50 focus:bg-paper-card dark:focus:bg-paper-darkCard focus:outline-none text-sm text-ink-primary dark:text-ink-darkPrimary transition"
+            />
+          </div>
+
+          <!-- つぎの一手（主入力欄） -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="input-editor-step" class="text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary">
+                次の自分への一言（整った文章でなくてOK）
+              </label>
+              <button
+                type="button"
+                id="btn-clear-step"
+                class="text-xs text-ink-secondary/80 dark:text-ink-darkSecondary/80 px-2 py-0.5 rounded-lg active:bg-stone-200 dark:active:bg-stone-700"
+              >
+                クリア
+              </button>
+            </div>
+            <textarea
+              id="input-editor-step"
+              rows="4"
+              placeholder="例：問3で止まった。次は条件を一つ外して、反例を探す"
+              class="w-full px-4 py-3.5 rounded-2xl bg-stone-100/80 dark:bg-stone-800/80 border border-stone-200/70 dark:border-stone-700/70 focus:border-bookmark focus:bg-paper-card dark:focus:bg-paper-darkCard focus:outline-none focus:ring-2 focus:ring-bookmark/20 text-base leading-relaxed text-ink-primary dark:text-ink-darkPrimary placeholder:text-stone-400 dark:placeholder:text-stone-500 resize-none transition"
+            ></textarea>
+            <p id="editor-step-error" class="hidden mt-1.5 text-xs text-red-600 dark:text-red-400">
+              つぎの一手をひとこと入力してください
+            </p>
+
+            <!-- 書き出しの負担を減らすワンタップ補助チップ -->
+            <div class="mt-2.5 flex flex-wrap gap-1.5" aria-label="書き出しの補助">
+              <button type="button" data-snippet="で止まった。次は" class="snippet-chip px-2.5 py-1.5 rounded-xl text-xs bg-stone-100 dark:bg-stone-800 text-ink-secondary dark:text-ink-darkSecondary active:scale-95 transition">
+                ＋ 〜で止まった。次は
+              </button>
+              <button type="button" data-snippet="次はまず、" class="snippet-chip px-2.5 py-1.5 rounded-xl text-xs bg-stone-100 dark:bg-stone-800 text-ink-secondary dark:text-ink-darkSecondary active:scale-95 transition">
+                ＋ 次はまず、
+              </button>
+              <button type="button" data-snippet="ここまで済。残りは" class="snippet-chip px-2.5 py-1.5 rounded-xl text-xs bg-stone-100 dark:bg-stone-800 text-ink-secondary dark:text-ink-darkSecondary active:scale-95 transition">
+                ＋ ここまで済。残りは
+              </button>
+            </div>
+          </div>
+
+          <!-- 任意の資料リンク -->
+          <div class="pb-4">
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="input-editor-link" class="text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary">
+                資料リンク（任意）
+              </label>
+              <button
+                type="button"
+                id="btn-clear-link"
+                class="hidden text-xs text-ink-secondary/80 dark:text-ink-darkSecondary/80 px-2 py-0.5 rounded-lg active:bg-stone-200 dark:active:bg-stone-700"
+              >
+                消す
+              </button>
+            </div>
+            <input
+              id="input-editor-link"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="https://... （開いていたページや資料のURL）"
+              class="w-full px-3.5 py-3 rounded-xl bg-stone-100/80 dark:bg-stone-800/80 border border-stone-200/70 dark:border-stone-700/70 focus:border-bookmark focus:bg-paper-card dark:focus:bg-paper-darkCard focus:outline-none text-sm text-ink-primary dark:text-ink-darkPrimary placeholder:text-stone-400 dark:placeholder:text-stone-500 transition"
+            />
+            <p id="editor-link-error" class="hidden mt-1.5 text-xs text-red-600 dark:text-red-400">
+              開ける形式のURL（https:// など）を入力してください
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         オーバーレイ2: しおり切替・新規追加シート（一覧を主画面にしない工夫）
+         ========================================================= -->
+    <div id="sheet-switcher" class="hidden fixed inset-0 z-40 flex flex-col justify-end bg-black/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="switcher-sheet-title">
+      <div id="sheet-switcher-panel" class="w-full max-w-md mx-auto bg-paper-card dark:bg-paper-darkCard rounded-t-3xl shadow-2xl flex flex-col overflow-hidden" style="max-height: 85dvh;">
+        <div class="shrink-0 flex items-center justify-between px-5 py-4 border-b border-stone-200/80 dark:border-stone-800">
+          <h2 id="switcher-sheet-title" class="text-sm font-semibold">しおりを切り替え</h2>
+          <button
+            type="button"
+            id="btn-switcher-close"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary bg-stone-100 dark:bg-stone-800 active:scale-95 transition"
+          >
+            閉じる
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          <!-- 保存中のしおりリスト -->
+          <div id="switcher-list" class="space-y-2.5"></div>
+
+          <!-- 新しい作業を追加するフォーム -->
+          <div class="pt-3 border-t border-stone-200/80 dark:border-stone-800">
+            <p class="text-xs font-medium text-ink-secondary dark:text-ink-darkSecondary mb-2">
+              別の作業を新しく始める
+            </p>
+            <form id="form-add-another" class="flex gap-2" novalidate>
+              <input
+                id="input-another-title"
+                type="text"
+                autocomplete="off"
+                enterkeyhint="done"
+                placeholder="作業名を入力"
+                class="flex-1 min-w-0 px-3.5 py-3 rounded-xl bg-stone-100 dark:bg-stone-800 border border-transparent focus:border-bookmark focus:bg-paper-card dark:focus:bg-paper-darkCard focus:outline-none text-sm"
+              />
+              <button
+                type="submit"
+                class="shrink-0 px-4 py-3 rounded-xl bg-ink-primary dark:bg-ink-darkPrimary text-paper-light dark:text-paper-dark text-sm font-semibold active:scale-95 transition"
+              >
+                追加
+              </button>
+            </form>
+            <p id="another-title-error" class="hidden mt-1.5 text-xs text-red-600 dark:text-red-400">
+              作業名を入れてください
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         オーバーレイ3: 「おわった」確認シート（alert/confirmを使わない）
+         ========================================================= -->
+    <div id="sheet-confirm-finish" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-labelledby="confirm-finish-title">
+      <div class="w-full max-w-sm bg-paper-card dark:bg-paper-darkCard rounded-3xl p-6 shadow-2xl space-y-4 animate-soft-in">
+        <div>
+          <h2 id="confirm-finish-title" class="text-base font-bold text-ink-primary dark:text-ink-darkPrimary">
+            このしおりを片付けますか？
+          </h2>
+          <p id="confirm-finish-desc" class="mt-1.5 text-sm text-ink-secondary dark:text-ink-darkSecondary leading-relaxed"></p>
+        </div>
+        <div class="flex flex-col gap-2 pt-1">
+          <button
+            type="button"
+            id="btn-confirm-finish-ok"
+            class="w-full py-3.5 rounded-2xl bg-ink-primary dark:bg-ink-darkPrimary text-paper-light dark:text-paper-dark font-semibold text-sm active:scale-[0.98] transition"
+          >
+            おわった（しおりを片付ける）
+          </button>
+          <button
+            type="button"
+            id="btn-confirm-finish-cancel"
+            class="w-full py-3 rounded-2xl bg-stone-100 dark:bg-stone-800 text-ink-secondary dark:text-ink-darkSecondary font-medium text-sm active:scale-[0.98] transition"
+          >
+            まだ続ける
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 控えめなトースト通知 -->
+    <div id="toast" class="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-6 z-50 opacity-0 translate-y-2 transition-all duration-200">
+      <div class="px-4 py-2.5 rounded-full bg-ink-primary/95 dark:bg-ink-darkPrimary/95 text-paper-light dark:text-paper-dark text-xs font-medium shadow-lg whitespace-nowrap">
+        <span id="toast-message"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 「つぎの一手」アプリケーションロジック
+     * 設計方針:
+     * 1. 開いた瞬間、いまやる一手が分かる（一覧ではなく現在のしおり1件を主画面に）
+     * 2. AI不要・オフライン完結で小さく具体的な最初の一手を提案
+     * 3. 自分が残した一手を常に最優先で表示
+     * 4. 端末内保存は必ず読み戻し検証を行い、失敗を絶対に成功に見せない
+     * 5. iPhone Safariのソフトウェアキーボード表示時もvisualViewportで快適に操作可能
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      // --- 定数・ストレージキー ---
+      const STORAGE_KEY = 'tsugi_no_itte_state_v1';
+
+      // --- アプリケーション状態 ---
+      let state = {
+        activeId: null,
+        bookmarks: [] // { id, title, nextStep, source: 'suggested'|'user', suggestionIndex, link, updatedAt }
+      };
+
+      // --- DOM要素の参照 ---
+      const el = {
+        globalErrorBanner: document.getElementById('global-error-banner'),
+        globalErrorTitle: document.getElementById('global-error-title'),
+        globalErrorDetail: document.getElementById('global-error-detail'),
+        btnErrorDismiss: document.getElementById('btn-error-dismiss'),
+
+        viewEmpty: document.getElementById('view-empty'),
+        formStartFirst: document.getElementById('form-start-first'),
+        inputFirstTitle: document.getElementById('input-first-title'),
+        firstTitleError: document.getElementById('first-title-error'),
+
+        viewBookmark: document.getElementById('view-bookmark'),
+        btnEditTitleTrigger: document.getElementById('btn-edit-title-trigger'),
+        displayTitle: document.getElementById('display-title'),
+        btnOpenSwitcher: document.getElementById('btn-open-switcher'),
+        switcherLabel: document.getElementById('switcher-label'),
+        badgeStepSource: document.getElementById('badge-step-source'),
+        displayUpdatedAt: document.getElementById('display-updated-at'),
+        btnStepCardEdit: document.getElementById('btn-step-card-edit'),
+        displayNextStep: document.getElementById('display-next-step'),
+        suggestionControls: document.getElementById('suggestion-controls'),
+        btnCycleSuggestion: document.getElementById('btn-cycle-suggestion'),
+        btnCustomizeSuggestion: document.getElementById('btn-customize-suggestion'),
+        linkSection: document.getElementById('link-section'),
+        anchorResourceLink: document.getElementById('anchor-resource-link'),
+        displayLinkDomain: document.getElementById('display-link-domain'),
+        btnLeaveNote: document.getElementById('btn-leave-note'),
+        btnFinishTask: document.getElementById('btn-finish-task'),
+
+        sheetEditor: document.getElementById('sheet-editor'),
+        sheetEditorPanel: document.getElementById('sheet-editor-panel'),
+        editorSheetTitle: document.getElementById('editor-sheet-title'),
+        btnEditorCancel: document.getElementById('btn-editor-cancel'),
+        btnEditorSave: document.getElementById('btn-editor-save'),
+        editorSaveError: document.getElementById('editor-save-error'),
+        editorSaveErrorMsg: document.getElementById('editor-save-error-msg'),
+        btnCopyUnsaved: document.getElementById('btn-copy-unsaved'),
+        editorTitleWrapper: document.getElementById('editor-title-wrapper'),
+        inputEditorTitle: document.getElementById('input-editor-title'),
+        inputEditorStep: document.getElementById('input-editor-step'),
+        btnClearStep: document.getElementById('btn-clear-step'),
+        editorStepError: document.getElementById('editor-step-error'),
+        inputEditorLink: document.getElementById('input-editor-link'),
+        btnClearLink: document.getElementById('btn-clear-link'),
+        editorLinkError: document.getElementById('editor-link-error'),
+
+        sheetSwitcher: document.getElementById('sheet-switcher'),
+        sheetSwitcherPanel: document.getElementById('sheet-switcher-panel'),
+        btnSwitcherClose: document.getElementById('btn-switcher-close'),
+        switcherList: document.getElementById('switcher-list'),
+        formAddAnother: document.getElementById('form-add-another'),
+        inputAnotherTitle: document.getElementById('input-another-title'),
+        anotherTitleError: document.getElementById('another-title-error'),
+
+        sheetConfirmFinish: document.getElementById('sheet-confirm-finish'),
+        confirmFinishDesc: document.getElementById('confirm-finish-desc'),
+        btnConfirmFinishOk: document.getElementById('btn-confirm-finish-ok'),
+        btnConfirmFinishCancel: document.getElementById('btn-confirm-finish-cancel'),
+
+        toast: document.getElementById('toast'),
+        toastMessage: document.getElementById('toast-message')
+      };
+
+      let toastTimer = null;
+
+      // =========================================================================
+      // 1. 最初の一手 提案エンジン（AI不要・小さく具体的な行動を返す）
+      // =========================================================================
+      const SUGGESTION_RULES = [
+        {
+          // 勉強・資格・学問系（例：「論理学の勉強」）
+          keywords: ['勉強', '学習', '論理', '数学', '英語', '物理', '化学', '統計', '試験', 'テスト', '資格', '講義', '授業', '演習', '復習', '予習', '暗記', 'ゼミ'],
+          steps: [
+            '前回のノートか教材を開く',
+            '今日使うテキストを机の上に出して、目次だけ見る',
+            '前回の最後のページを開いて、1行だけ読み返す',
+            '問題集を開いて、最初の1問の文章だけ読む'
+          ]
+        },
+        {
+          // 書く・レポート・論文・連絡系
+          keywords: ['レポート', '論文', '執筆', '書く', '原稿', 'ブログ', '記事', 'メール', '返信', '連絡', '議事録', '感想', 'エッセイ', '日記', '志望動機', '履歴書'],
+          steps: [
+            '書くファイルを開いて、仮のタイトルを1行だけ打つ',
+            '白紙の画面を開いて、思いつく単語を3つだけ並べる',
+            '書きかけの文書を開いて、最後の1文だけ読み返す',
+            '見出しを1つだけ仮で置いてみる'
+          ]
+        },
+        {
+          // 読書・文献調査系
+          keywords: ['読む', '読書', '本', '文献', '論文読', '資料読', 'テキスト', '教科書'],
+          steps: [
+            'しおりを挟んだページを開いて、最初の3行だけ読む',
+            '本を手元に置いて、目次から気になる見出しを1つ選ぶ',
+            '前回読んだページの最後の段落だけ見返す'
+          ]
+        },
+        {
+          // 資料作成・スライド・企画系
+          keywords: ['資料', 'スライド', '発表', 'プレゼン', '企画', '提案', 'パワポ', 'まとめ'],
+          steps: [
+            'ファイルを開いて、表紙のスライドだけ確認する',
+            '新しいスライドを1枚追加して、言いたいことを一言だけ書く',
+            '前回作ったページを1枚だけ見直す'
+          ]
+        },
+        {
+          // プログラミング・開発・デザイン系
+          keywords: ['開発', 'コード', '実装', 'バグ', '修正', '設計', 'アプリ', 'サイト', 'プログラム', 'デザイン', 'UI', 'テスト'],
+          steps: [
+            'エディタを開いて、気になっているファイルを1つ表示する',
+            'いま動かせる状態か確認するために、アプリを1回だけ起動する',
+            '直したい箇所のファイルを開いて、該当する行にカーソルを置く'
+          ]
+        },
+        {
+          // 片付け・家事・手続き系
+          keywords: ['片付け', '掃除', '整理', '洗濯', '手続き', '申請', '確定申告', '支払い', '書類', '役所', '準備', '荷物'],
+          steps: [
+            '目の前にあるものを1つだけ元の場所に戻す',
+            '関係する書類や封筒を1箇所に集める',
+            'まずは必要なページや案内を1つだけ開く'
+          ]
+        }
+      ];
+
+      const FALLBACK_SUGGESTIONS = [
+        '前回のノートや関連する画面を1つだけ開く',
+        'この作業で使う資料やアプリを手元に1つだけ出す',
+        'まずは2分だけ触るつもりで、最初の画面を開く',
+        'いま気になっていることを、箇条書きで1行だけ書く'
+      ];
+
+      /**
+       * 作業名から小さくて具体的な最初の一手候補リストを返す
+       */
+      function getSuggestionsForTitle(title) {
+        const normalized = (title || '').trim();
+        for (const rule of SUGGESTION_RULES) {
+          if (rule.keywords.some((kw) => normalized.includes(kw))) {
+            return rule.steps;
+          }
+        }
+        return FALLBACK_SUGGESTIONS;
+      }
+
+      // =========================================================================
+      // 2. 誠実な永続化（読み戻し検証つきlocalStorage）
+      // =========================================================================
+
+      /**
+       * 端末に保存し、必ず読み戻して検証する。
+       * 失敗した場合は { ok: false, reason } を返し、成功したように見せない。
+       */
+      function persistState(nextState) {
+        let serialized;
+        try {
+          serialized = JSON.stringify(nextState);
+        } catch (err) {
+          return {
+            ok: false,
+            reason: 'データの変換に失敗しました。入力内容を確認してください。'
+          };
+        }
+
+        try {
+          window.localStorage.setItem(STORAGE_KEY, serialized);
+          // 書き込み直後に読み戻し、本当に保存されたかを検証する
+          const readBack = window.localStorage.getItem(STORAGE_KEY);
+          if (readBack !== serialized) {
+            return {
+              ok: false,
+              reason: 'ブラウザの保存領域から内容を確認できませんでした。プライベートブラウズや容量制限の可能性があります。'
+            };
+          }
+          return { ok: true };
+        } catch (err) {
+          let reason = 'ブラウザの保存機能が使えない状態です。プライベートブラウズをオフにするか、端末の空き容量を確認してください。';
+          if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+            reason = '端末の保存容量がいっぱいのため保存できませんでした。';
+          }
+          return { ok: false, reason };
+        }
+      }
+
+      /**
+       * 起動時に端末からしおりデータを復元する
+       */
+      function loadState() {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            return { ok: true, data: { activeId: null, bookmarks: [] } };
+          }
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.bookmarks)) {
+            return {
+              ok: false,
+              reason: '前回保存されたデータの形式が正しく読み込めませんでした。'
+            };
+          }
+          // データの整合性を静かに確認
+          const validBookmarks = parsed.bookmarks.filter(
+            (b) => b && typeof b.id === 'string' && typeof b.title === 'string' && typeof b.nextStep === 'string'
+          );
+          let activeId = parsed.activeId;
+          if (!validBookmarks.some((b) => b.id === activeId)) {
+            activeId = validBookmarks.length > 0 ? validBookmarks[0].id : null;
+          }
+          return {
+            ok: true,
+            data: { activeId, bookmarks: validBookmarks }
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            reason: '保存データの読み込みに失敗しました。Safariの設定やプライベートブラウズをご確認ください。'
+          };
+        }
+      }
+
+      // =========================================================================
+      // 3. ユーティリティ関数
+      // =========================================================================
+
+      function createId() {
+        return 'bm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function getActiveBookmark() {
+        if (!state.activeId) return null;
+        return state.bookmarks.find((b) => b.id === state.activeId) || null;
+      }
+
+      /**
+       * URLの正規化と安全性検証（javascript: などを弾き、スキーム省略時はhttps://を補う）
+       */
+      function normalizeLink(raw) {
+        const trimmed = (raw || '').trim();
+        if (!trimmed) return { valid: true, url: '' };
+
+        let candidate = trimmed;
+        if (!/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(candidate)) {
+          // ドメインらしい文字列なら https:// を補完
+          if (candidate.includes('.') && !/\s/.test(candidate)) {
+            candidate = 'https://' + candidate;
+          } else {
+            return { valid: false, url: '' };
+          }
+        }
+
+        try {
+          const parsed = new URL(candidate);
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return { valid: false, url: '' };
+          }
+          return { valid: true, url: parsed.href };
+        } catch (err) {
+          return { valid: false, url: '' };
+        }
+      }
+
+      /**
+       * リンクの表示用テキスト（ホスト名＋パスの先頭）を整形
+       */
+      function formatLinkDisplay(urlStr) {
+        try {
+          const u = new URL(urlStr);
+          const path = u.pathname && u.pathname !== '/' ? u.pathname : '';
+          return u.hostname + path;
+        } catch (err) {
+          return urlStr;
+        }
+      }
+
+      /**
+       * プレッシャーを与えない穏やかな経過時間表示
+       */
+      function formatRelativeTime(timestamp) {
+        if (!timestamp) return '';
+        const diffSec = Math.floor((Date.now() - timestamp) / 1000);
+        if (diffSec < 60) return 'さっき';
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return diffMin + '分前';
+        const diffHour = Math.floor(diffMin / 60);
+        if (diffHour < 24) return diffHour + '時間前';
+        const diffDay = Math.floor(diffHour / 24);
+        if (diffDay === 1) return '昨日';
+        if (diffDay < 7) return diffDay + '日前';
+        const d = new Date(timestamp);
+        return (d.getMonth() + 1) + '/' + d.getDate();
+      }
+
+      /**
+       * 控えめなトーストを表示
+       */
+      function showToast(message) {
+        el.toastMessage.textContent = message;
+        el.toast.classList.remove('opacity-0', 'translate-y-2');
+        el.toast.classList.add('opacity-100', 'translate-y-0');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.toast.classList.add('opacity-0', 'translate-y-2');
+          el.toast.classList.remove('opacity-100', 'translate-y-0');
+        }, 2100);
+      }
+
+      function showGlobalError(title, detail) {
+        el.globalErrorTitle.textContent = title;
+        el.globalErrorDetail.textContent = detail;
+        el.globalErrorBanner.classList.remove('hidden');
+      }
+
+      function hideGlobalError() {
+        el.globalErrorBanner.classList.add('hidden');
+      }
+
+      /**
+       * iFrame環境でも安全に動作するクリップボードコピー
+       */
+      function copyTextSafely(text) {
+        try {
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          temp.setAttribute('readonly', '');
+          temp.style.position = 'fixed';
+          temp.style.opacity = '0';
+          temp.style.left = '-9999px';
+          document.body.appendChild(temp);
+          temp.select();
+          temp.setSelectionRange(0, temp.value.length);
+          const success = document.execCommand('copy');
+          document.body.removeChild(temp);
+          return success;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      // =========================================================================
+      // 4. 画面描画（レンダリング）
+      // =========================================================================
+
+      function render() {
+        const active = getActiveBookmark();
+
+        if (!active) {
+          el.viewBookmark.classList.add('hidden');
+          el.viewEmpty.classList.remove('hidden');
+          return;
+        }
+
+        el.viewEmpty.classList.add('hidden');
+        el.viewBookmark.classList.remove('hidden');
+
+        // 作業名
+        el.displayTitle.textContent = active.title;
+
+        // 複数あるときだけ件数を控えめに表示
+        el.switcherLabel.textContent =
+          state.bookmarks.length > 1 ? 'しおり (' + state.bookmarks.length + ')' : 'しおり';
+
+        // 自分の残した一手か、アプリの初期提案かを明確に区別
+        if (active.source === 'user') {
+          el.badgeStepSource.textContent = '残したつぎの一手';
+          el.badgeStepSource.className =
+            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-bookmark-soft dark:bg-bookmark-darkSoft text-bookmark';
+          el.suggestionControls.classList.add('hidden');
+        } else {
+          el.badgeStepSource.textContent = 'まずはここから（提案）';
+          el.badgeStepSource.className =
+            'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 dark:bg-stone-800 text-ink-secondary dark:text-ink-darkSecondary';
+          el.suggestionControls.classList.remove('hidden');
+        }
+
+        // 更新時刻
+        el.displayUpdatedAt.textContent = formatRelativeTime(active.updatedAt);
+
+        // つぎの一手本文
+        el.displayNextStep.textContent = active.nextStep;
+
+        // 資料リンク
+        if (active.link) {
+          el.linkSection.classList.remove('hidden');
+          el.anchorResourceLink.href = active.link;
+          el.displayLinkDomain.textContent = formatLinkDisplay(active.link);
+        } else {
+          el.linkSection.classList.add('hidden');
+          el.anchorResourceLink.href = '#';
+          el.displayLinkDomain.textContent = '';
+        }
+      }
+
+      /**
+       * しおり切替シートの中身を描画（すべてDOM生成でXSSを防止）
+       */
+      function renderSwitcherList() {
+        el.switcherList.textContent = '';
+
+        state.bookmarks.forEach((bm) => {
+          const isActive = bm.id === state.activeId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className =
+            'w-full text-left p-3.5 rounded-2xl border transition active:scale-[0.99] ' +
+            (isActive
+              ? 'bg-bookmark-soft/60 dark:bg-bookmark-darkSoft/70 border-bookmark/40'
+              : 'bg-stone-50 dark:bg-stone-800/50 border-stone-200/70 dark:border-stone-700/70 hover:bg-stone-100 dark:hover:bg-stone-800');
+
+          const topRow = document.createElement('div');
+          topRow.className = 'flex items-center justify-between gap-2';
+
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'text-sm font-semibold text-ink-primary dark:text-ink-darkPrimary truncate';
+          titleSpan.textContent = bm.title;
+          topRow.appendChild(titleSpan);
+
+          if (isActive) {
+            const activeBadge = document.createElement('span');
+            activeBadge.className = 'shrink-0 text-[11px] font-semibold text-bookmark';
+            activeBadge.textContent = 'いま表示中';
+            topRow.appendChild(activeBadge);
+          }
+
+          const stepPreview = document.createElement('p');
+          stepPreview.className = 'mt-1 text-xs text-ink-secondary dark:text-ink-darkSecondary line-clamp-2 leading-relaxed';
+          stepPreview.textContent = bm.nextStep;
+
+          btn.appendChild(topRow);
+          btn.appendChild(stepPreview);
+
+          btn.addEventListener('click', () => {
+            switchBookmark(bm.id);
+          });
+
+          el.switcherList.appendChild(btn);
+        });
+      }
+
+      // =========================================================================
+      // 5. アクション・状態更新
+      // =========================================================================
+
+      /**
+       * 新しいしおりを作成して保存・表示する
+       */
+      function createBookmark(rawTitle) {
+        const title = (rawTitle || '').trim();
+        if (!title) return { ok: false, empty: true };
+
+        const suggestions = getSuggestionsForTitle(title);
+        const newBookmark = {
+          id: createId(),
+          title,
+          nextStep: suggestions[0],
+          source: 'suggested',
+          suggestionIndex: 0,
+          link: '',
+          updatedAt: Date.now()
+        };
+
+        const nextState = {
+          activeId: newBookmark.id,
+          bookmarks: [newBookmark, ...state.bookmarks]
+        };
+
+        const res = persistState(nextState);
+        if (!res.ok) {
+          showGlobalError('しおりを保存できませんでした', res.reason);
+          return { ok: false, persistError: true };
+        }
+
+        state = nextState;
+        hideGlobalError();
+        render();
+        return { ok: true };
+      }
+
+      /**
+       * 初期提案の別案へ切り替える
+       */
+      function cycleSuggestion() {
+        const active = getActiveBookmark();
+        if (!active || active.source === 'user') return;
+
+        const suggestions = getSuggestionsForTitle(active.title);
+        const nextIdx = ((active.suggestionIndex || 0) + 1) % suggestions.length;
+        const updatedBookmarks = state.bookmarks.map((b) =>
+          b.id === active.id
+            ? { ...b, nextStep: suggestions[nextIdx], suggestionIndex: nextIdx, updatedAt: Date.now() }
+            : b
+        );
+
+        const nextState = { ...state, bookmarks: updatedBookmarks };
+        const res = persistState(nextState);
+        if (!res.ok) {
+          showGlobalError('提案の切り替えを保存できませんでした', res.reason);
+          return;
+        }
+
+        state = nextState;
+        hideGlobalError();
+        render();
+      }
+
+      /**
+       * アクティブなしおりを切り替える
+       */
+      function switchBookmark(id) {
+        if (id === state.activeId) {
+          closeSwitcherSheet();
+          return;
+        }
+        const nextState = { ...state, activeId: id };
+        const res = persistState(nextState);
+        if (!res.ok) {
+          showGlobalError('切り替えの保存に失敗しました', res.reason);
+          return;
+        }
+        state = nextState;
+        hideGlobalError();
+        closeSwitcherSheet();
+        render();
+      }
+
+      /**
+       * 現在のしおりを片付ける（完了）
+       */
+      function finishActiveBookmark() {
+        const active = getActiveBookmark();
+        if (!active) return;
+
+        const remaining = state.bookmarks.filter((b) => b.id !== active.id);
+        const nextState = {
+          activeId: remaining.length > 0 ? remaining[0].id : null,
+          bookmarks: remaining
+        };
+
+        const res = persistState(nextState);
+        if (!res.ok) {
+          closeConfirmFinish();
+          showGlobalError('しおりの片付けを保存できませんでした', res.reason);
+          return;
+        }
+
+        state = nextState;
+        hideGlobalError();
+        closeConfirmFinish();
+        render();
+        showToast('しおりを片付けました');
+      }
+
+      // =========================================================================
+      // 6. 編集シート制御（iPhoneキーボード対策を含む）
+      // =========================================================================
+
+      /**
+       * 編集シートを開く
+       * mode: 'leave'（中断メモを残す）| 'editStep'（自分の言葉に変える）| 'editTitle'（作業名編集）
+       */
+      function openEditorSheet(mode) {
+        const active = getActiveBookmark();
+        if (!active) return;
+
+        // エラー表示リセット
+        el.editorSaveError.classList.add('hidden');
+        el.editorStepError.classList.add('hidden');
+        el.editorLinkError.classList.add('hidden');
+
+        el.inputEditorTitle.value = active.title;
+        el.inputEditorLink.value = active.link || '';
+        updateClearLinkVisibility();
+
+        if (mode === 'leave') {
+          el.editorSheetTitle.textContent = 'つぎの一手を残す';
+          // 提案テキストのままなら空欄にしてすぐ書けるようにし、自分のメモがあれば引き継ぐ
+          el.inputEditorStep.value = active.source === 'user' ? active.nextStep : '';
+          el.editorTitleWrapper.classList.add('hidden');
+        } else if (mode === 'editTitle') {
+          el.editorSheetTitle.textContent = '作業名としおりを編集';
+          el.inputEditorStep.value = active.nextStep;
+          el.editorTitleWrapper.classList.remove('hidden');
+        } else {
+          el.editorSheetTitle.textContent = 'つぎの一手を書き換える';
+          el.inputEditorStep.value = active.nextStep;
+          el.editorTitleWrapper.classList.add('hidden');
+        }
+
+        el.sheetEditor.classList.remove('hidden');
+        syncSheetToVisualViewport();
+
+        // 少し待ってから適切な入力欄にフォーカス
+        requestAnimationFrame(() => {
+          if (mode === 'editTitle') {
+            el.inputEditorTitle.focus();
+          } else {
+            el.inputEditorStep.focus();
+            // 既存テキストがある場合は末尾にカーソルを置く
+            const len = el.inputEditorStep.value.length;
+            el.inputEditorStep.setSelectionRange(len, len);
+          }
+        });
+      }
+
+      function closeEditorSheet() {
+        el.sheetEditor.classList.add('hidden');
+        el.inputEditorStep.blur();
+        el.inputEditorLink.blur();
+        el.inputEditorTitle.blur();
+        resetSheetViewportStyles();
+      }
+
+      function saveEditorSheet() {
+        const active = getActiveBookmark();
+        if (!active) return;
+
+        el.editorSaveError.classList.add('hidden');
+        el.editorStepError.classList.add('hidden');
+        el.editorLinkError.classList.add('hidden');
+
+        const title = el.inputEditorTitle.value.trim() || active.title;
+        const step = el.inputEditorStep.value.trim();
+        const linkCheck = normalizeLink(el.inputEditorLink.value);
+
+        if (!step) {
+          el.editorStepError.classList.remove('hidden');
+          el.inputEditorStep.focus();
+          return;
+        }
+
+        if (!linkCheck.valid) {
+          el.editorLinkError.classList.remove('hidden');
+          el.inputEditorLink.focus();
+          return;
+        }
+
+        // ユーザーが入力して保存した場合は常に source: 'user' とし、AIやアプリ提案より最優先で保持する
+        const updatedBookmarks = state.bookmarks.map((b) =>
+          b.id === active.id
+            ? {
+                ...b,
+                title,
+                nextStep: step,
+                source: 'user',
+                link: linkCheck.url,
+                updatedAt: Date.now()
+              }
+            : b
+        );
+
+        const nextState = { ...state, bookmarks: updatedBookmarks };
+        const res = persistState(nextState);
+
+        if (!res.ok) {
+          // 保存失敗時は絶対にシートを閉じず、書いた内容を保護してコピー退避を促す
+          el.editorSaveErrorMsg.textContent = res.reason;
+          el.editorSaveError.classList.remove('hidden');
+          return;
+        }
+
+        state = nextState;
+        hideGlobalError();
+        closeEditorSheet();
+        render();
+        showToast('しおりを挟みました');
+      }
+
+      function updateClearLinkVisibility() {
+        if (el.inputEditorLink.value.trim().length > 0) {
+          el.btnClearLink.classList.remove('hidden');
+        } else {
+          el.btnClearLink.classList.add('hidden');
+        }
+      }
+
+      // =========================================================================
+      // 7. iPhone Safari キーボード追従（visualViewport API）
+      // =========================================================================
+      function syncSheetToVisualViewport() {
+        if (!window.visualViewport) return;
+
+        const vv = window.visualViewport;
+        const isEditorOpen = !el.sheetEditor.classList.contains('hidden');
+        const isSwitcherOpen = !el.sheetSwitcher.classList.contains('hidden');
+
+        if (!isEditorOpen && !isSwitcherOpen) return;
+
+        // 可視ビューポート（キーボードを除いた領域）にぴったり収める
+        const container = isEditorOpen ? el.sheetEditor : el.sheetSwitcher;
+        const panel = isEditorOpen ? el.sheetEditorPanel : el.sheetSwitcherPanel;
+
+        container.style.top = vv.offsetTop + 'px';
+        container.style.height = vv.height + 'px';
+        container.style.bottom = 'auto';
+
+        // 上部にわずかな余白を残してパネルの最大高さを制限
+        const maxPanelHeight = Math.max(240, Math.floor(vv.height * 0.94));
+        panel.style.maxHeight = maxPanelHeight + 'px';
+      }
+
+      function resetSheetViewportStyles() {
+        [el.sheetEditor, el.sheetSwitcher].forEach((container) => {
+          container.style.top = '';
+          container.style.height = '';
+          container.style.bottom = '';
+        });
+        el.sheetEditorPanel.style.maxHeight = '92dvh';
+        el.sheetSwitcherPanel.style.maxHeight = '85dvh';
+      }
+
+      // =========================================================================
+      // 8. その他オーバーレイ制御
+      // =========================================================================
+      function openSwitcherSheet() {
+        el.anotherTitleError.classList.add('hidden');
+        el.inputAnotherTitle.value = '';
+        renderSwitcherList();
+        el.sheetSwitcher.classList.remove('hidden');
+        syncSheetToVisualViewport();
+      }
+
+      function closeSwitcherSheet() {
+        el.sheetSwitcher.classList.add('hidden');
+        el.inputAnotherTitle.blur();
+        resetSheetViewportStyles();
+      }
+
+      function openConfirmFinish() {
+        const active = getActiveBookmark();
+        if (!active) return;
+        el.confirmFinishDesc.textContent =
+          '「' + active.title + '」のしおりと残したメモを片付けます。おつかれさまでした。';
+        el.sheetConfirmFinish.classList.remove('hidden');
+      }
+
+      function closeConfirmFinish() {
+        el.sheetConfirmFinish.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // 9. イベントリスナー登録
+      // =========================================================================
+      function bindEvents() {
+        // グローバルエラー閉じる
+        el.btnErrorDismiss.addEventListener('click', hideGlobalError);
+
+        // 初回起動フォーム
+        el.formStartFirst.addEventListener('submit', (e) => {
+          e.preventDefault();
+          el.firstTitleError.classList.add('hidden');
+          const res = createBookmark(el.inputFirstTitle.value);
+          if (res.empty) {
+            el.firstTitleError.classList.remove('hidden');
+            el.inputFirstTitle.focus();
+          } else if (res.ok) {
+            el.inputFirstTitle.value = '';
+          }
+        });
+
+        el.inputFirstTitle.addEventListener('input', () => {
+          el.firstTitleError.classList.add('hidden');
+        });
+
+        // メイン画面アクション
+        el.btnEditTitleTrigger.addEventListener('click', () => openEditorSheet('editTitle'));
+        el.btnStepCardEdit.addEventListener('click', () => openEditorSheet('editStep'));
+        el.btnCustomizeSuggestion.addEventListener('click', () => openEditorSheet('editStep'));
+        el.btnCycleSuggestion.addEventListener('click', cycleSuggestion);
+        el.btnLeaveNote.addEventListener('click', () => openEditorSheet('leave'));
+        el.btnFinishTask.addEventListener('click', openConfirmFinish);
+        el.btnOpenSwitcher.addEventListener('click', openSwitcherSheet);
+
+        // 編集シート
+        el.btnEditorCancel.addEventListener('click', closeEditorSheet);
+        el.btnEditorSave.addEventListener('click', saveEditorSheet);
+
+        el.sheetEditor.addEventListener('click', (e) => {
+          // 背景タップで閉じる（入力誤消去を防ぐため、変更がないときだけ閉じる）
+          if (e.target === el.sheetEditor) {
+            const active = getActiveBookmark();
+            const currentVal = el.inputEditorStep.value.trim();
+            const isUnchanged = !currentVal || (active && currentVal === active.nextStep);
+            if (isUnchanged) {
+              closeEditorSheet();
+            }
+          }
+        });
+
+        el.btnClearStep.addEventListener('click', () => {
+          el.inputEditorStep.value = '';
+          el.inputEditorStep.focus();
+        });
+
+        el.inputEditorStep.addEventListener('input', () => {
+          el.editorStepError.classList.add('hidden');
+        });
+
+        el.inputEditorLink.addEventListener('input', () => {
+          el.editorLinkError.classList.add('hidden');
+          updateClearLinkVisibility();
+        });
+
+        el.btnClearLink.addEventListener('click', () => {
+          el.inputEditorLink.value = '';
+          el.editorLinkError.classList.add('hidden');
+          updateClearLinkVisibility();
+          el.inputEditorLink.focus();
+        });
+
+        // 書き出し補助チップ
+        document.querySelectorAll('.snippet-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const text = chip.getAttribute('data-snippet') || '';
+            const area = el.inputEditorStep;
+            const start = area.selectionStart ?? area.value.length;
+            const end = area.selectionEnd ?? area.value.length;
+            const before = area.value.slice(0, start);
+            const after = area.value.slice(end);
+            area.value = before + text + after;
+            const newPos = start + text.length;
+            area.focus();
+            area.setSelectionRange(newPos, newPos);
+            el.editorStepError.classList.add('hidden');
+          });
+        });
+
+        // 保存失敗時の退避コピー
+        el.btnCopyUnsaved.addEventListener('click', () => {
+          const parts = [el.inputEditorStep.value.trim()];
+          if (el.inputEditorLink.value.trim()) {
+            parts.push(el.inputEditorLink.value.trim());
+          }
+          const copied = copyTextSafely(parts.join('\n'));
+          showToast(copied ? 'メモをコピーしました' : 'コピーできませんでした。手動で選択してください');
+        });
+
+        // しおり切替シート
+        el.btnSwitcherClose.addEventListener('click', closeSwitcherSheet);
+        el.sheetSwitcher.addEventListener('click', (e) => {
+          if (e.target === el.sheetSwitcher) closeSwitcherSheet();
+        });
+
+        el.formAddAnother.addEventListener('submit', (e) => {
+          e.preventDefault();
+          el.anotherTitleError.classList.add('hidden');
+          const res = createBookmark(el.inputAnotherTitle.value);
+          if (res.empty) {
+            el.anotherTitleError.classList.remove('hidden');
+            el.inputAnotherTitle.focus();
+          } else if (res.ok) {
+            el.inputAnotherTitle.value = '';
+            closeSwitcherSheet();
+            showToast('新しいしおりを作りました');
+          }
+        });
+
+        // おわった確認シート
+        el.btnConfirmFinishCancel.addEventListener('click', closeConfirmFinish);
+        el.btnConfirmFinishOk.addEventListener('click', finishActiveBookmark);
+        el.sheetConfirmFinish.addEventListener('click', (e) => {
+          if (e.target === el.sheetConfirmFinish) closeConfirmFinish();
+        });
+
+        // visualViewport の監視（iOSキーボード開閉時の高さ調整）
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', syncSheetToVisualViewport);
+          window.visualViewport.addEventListener('scroll', syncSheetToVisualViewport);
+        }
+
+        // ページに戻ってきたときに経過時刻表示を静かに更新
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            render();
+          }
+        });
+      }
+
+      // =========================================================================
+      // 10. 初期化
+      // =========================================================================
+      function init() {
+        bindEvents();
+
+        const loaded = loadState();
+        if (!loaded.ok) {
+          showGlobalError('前回のしおりを読み込めませんでした', loaded.reason);
+          state = { activeId: null, bookmarks: [] };
+        } else {
+          state = loaded.data;
+        }
+
+        render();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
